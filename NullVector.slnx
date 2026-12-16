@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NullVector.Core/NullVector.Core.csproj" />
+    <Project Path="src/NullVector.UI/NullVector.UI.csproj" />
+    <Project Path="src/NullVector.Web/NullVector.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NullVector.Core.Tests/NullVector.Core.Tests.csproj" />
+  </Folder>
+</Solution>

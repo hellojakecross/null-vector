@@ -1,0 +1,421 @@
+@inject LocalGameService Service
+@implements IDisposable
+
+<div class="game-shell" style="@ThemeStyle">
+    <div class="ambient-grid"></div>
+
+    @if (Service.Game is null)
+    {
+        <main class="setup-screen">
+            <nav class="setup-nav">
+                <a class="brand" href="#" @onclick:preventDefault>
+                    <span class="brand-glyph">@theme.Sigil</span>
+                    <span>@theme.Name</span>
+                </a>
+                <div class="nav-actions">
+                    <button class="text-button" @onclick="() => showRules = true">HOW TO PLAY <span>↗</span></button>
+                    <label class="theme-picker">
+                        <span>UNIVERSE</span>
+                        <select @onchange="ChangeTheme">
+                            @foreach (var option in ThemeCatalog.All)
+                            {
+                                <option value="@option.Id" selected="@(option.Id == theme.Id)">@option.Name</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+            </nav>
+
+            <section class="setup-hero">
+                <div class="hero-copy">
+                    <div class="eyebrow"><span class="live-dot"></span> @theme.Universe</div>
+                    <h1>LAST SIGNAL<br /><em>STANDING.</em></h1>
+                    <p class="hero-tagline">@theme.Tagline</p>
+                    <p class="hero-description">
+                        Build your resources. Weaponize your hidden allegiances. Call the bluff—or become the bluff.
+                        In a world built on secrets, the truth is just another expendable asset.
+                    </p>
+                    <div class="hero-stats">
+                        <div><strong>2–6</strong><span>PLAYERS</span></div>
+                        <div><strong>15</strong><span>@theme.InfluencePlural.ToUpperInvariant() CARDS</span></div>
+                        <div><strong>1</strong><span>SURVIVOR</span></div>
+                    </div>
+                </div>
+
+                <div class="setup-card">
+                    <div class="panel-label">NEW TRANSMISSION <span>01</span></div>
+                    <h2>Open a secure channel</h2>
+                    <p>You against a network of adaptive AI rivals.</p>
+
+                    <label class="field-label" for="callsign">YOUR CALLSIGN</label>
+                    <input id="callsign" class="callsign-input" @bind="playerName" maxlength="18" autocomplete="off" />
+
+                    <span class="field-label">CHANNEL CAPACITY</span>
+                    <div class="player-count" role="group" aria-label="Number of players">
+                        @for (var count = 2; count <= 6; count++)
+                        {
+                            var selectedCount = count;
+                            <button class="@(playerCount == selectedCount ? "selected" : "")"
+                                    @onclick="() => playerCount = selectedCount">
+                                <strong>@selectedCount</strong><span>@(selectedCount == 2 ? "DUEL" : $"{selectedCount - 1} RIVALS")</span>
+                            </button>
+                        }
+                    </div>
+
+                    <button class="primary-button start-button" @onclick="StartGame" disabled="@Service.IsBusy">
+                        <span>@theme.EntryAction</span><span>→</span>
+                    </button>
+                    <div class="local-note"><span>●</span> LOCAL SESSION · NO ACCOUNT · NO TRACKING</div>
+                </div>
+            </section>
+
+            <section class="role-preview">
+                <div class="panel-label">KNOWN ALLEGIANCES <span>05</span></div>
+                <div class="role-preview-grid">
+                    @foreach (var role in Enum.GetValues<RoleType>())
+                    {
+                        <div class="role-preview-item">
+                            <span class="role-sigil">@theme.Role(role)[0]</span>
+                            <div><strong>@theme.Role(role)</strong><span>@theme.Ability(role)</span></div>
+                        </div>
+                    }
+                </div>
+            </section>
+        </main>
+    }
+    else
+    {
+        var game = Service.Game;
+        var human = game.GetPlayer(0);
+        <main class="play-screen">
+            <nav class="play-nav">
+                <button class="brand brand-button" @onclick="ResetGame" title="Return to setup">
+                    <span class="brand-glyph">@theme.Sigil</span>
+                    <span>@theme.Name</span>
+                </button>
+                <div class="turn-readout">
+                    <span class="live-dot"></span>
+                    <span>TURN @game.TurnNumber.ToString("00")</span>
+                    <i></i>
+                    <strong>@PhaseLabel(game)</strong>
+                </div>
+                <div class="nav-actions">
+                    <button class="text-button" @onclick="() => showRules = true">RULES <span>?</span></button>
+                    <label class="theme-picker compact">
+                        <select @onchange="ChangeTheme" aria-label="Theme">
+                            @foreach (var option in ThemeCatalog.All)
+                            {
+                                <option value="@option.Id" selected="@(option.Id == theme.Id)">@option.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <button class="icon-button" @onclick="ResetGame" title="New game">↺</button>
+                </div>
+            </nav>
+
+            @if (Service.Error is not null)
+            {
+                <div class="error-banner">@Service.Error <button @onclick="Service.ClearError">×</button></div>
+            }
+
+            <div class="game-layout">
+                <section class="arena">
+                    <div class="opponent-grid count-@game.Players.Count">
+                        @foreach (var player in game.Players.Where(player => !player.IsHuman))
+                        {
+                            <OperativePanel Player="player" Theme="theme" IsCurrent="game.CurrentPlayerId == player.Id && game.Phase != GamePhase.GameOver" />
+                        }
+                    </div>
+
+                    <section class="decision-console @(Service.IsBusy ? "is-processing" : "")">
+                        <div class="console-corners"></div>
+                        @if (game.Phase == GamePhase.GameOver)
+                        {
+                            <div class="game-over">
+                                <div class="result-sigil">@(game.Winner?.IsHuman == true ? "◇" : "×")</div>
+                                <div class="eyebrow">TRANSMISSION COMPLETE</div>
+                                <h2>@(game.Winner?.IsHuman == true ? "YOU ARE THE LAST SIGNAL." : $"{game.Winner?.Name} CONTROLS THE CHANNEL.")</h2>
+                                <p>@(game.Winner?.IsHuman == true ? "Every rival has been disconnected. Your secrets survive." : "Your channel went dark. Recompile your strategy and try again.")</p>
+                                <div class="prompt-actions">
+                                    <button class="primary-button" @onclick="StartGame">RUN IT BACK <span>↻</span></button>
+                                    <button class="secondary-button" @onclick="ResetGame">NEW CHANNEL</button>
+                                </div>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.ActionSelection && game.CurrentPlayer.IsHuman)
+                        {
+                            <div class="console-heading">
+                                <div><span class="panel-label">YOUR DECISION</span><h2>Choose your next move</h2></div>
+                                <span class="mandatory-note">@(human.Credits >= 10 ? "SEVER IS MANDATORY AT 10+" : "CLAIMS CAN BE BLUFFS")</span>
+                            </div>
+                            <div class="action-grid">
+                                @foreach (var action in Enum.GetValues<ActionType>())
+                                {
+                                    <button class="action-button action-@action.ToString().ToLowerInvariant()"
+                                            disabled="@(!CanUse(action) || Service.IsBusy)"
+                                            @onclick="() => SelectAction(action)">
+                                        <span class="action-code">@ThemeText.Code(action)</span>
+                                        <span class="action-copy"><strong>@theme.Action(action)</strong><small>@ThemeText.Description(theme, action)</small></span>
+                                        <span class="action-cost">@(ActionRules.Cost(action) > 0 ? $"{ActionRules.Cost(action)}{theme.CurrencySymbol}" : "OPEN")</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.ActionSelection)
+                        {
+                            <div class="waiting-state">
+                                <div class="signal-loader"><span></span><span></span><span></span></div>
+                                <div class="eyebrow">INCOMING TRANSMISSION</div>
+                                <h2>@game.CurrentPlayer.Name is calculating…</h2>
+                                <p>Watch their resources. Remember their claims.</p>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.ActionChallenge && game.AwaitingActionChallenge.Contains(0))
+                        {
+                            var action = game.PendingAction!;
+                            <div class="reaction-prompt">
+                                <div class="eyebrow warning">CHALLENGE WINDOW // YOUR RESPONSE</div>
+                                <h2>@game.GetPlayer(action.ActorId).Name claims <em>@theme.Role(action.ClaimedRole!.Value)</em></h2>
+                                <p>They initiated <strong>@theme.Action(action.Type)</strong>. If they cannot prove the allegiance, they lose influence. If they can, you do.</p>
+                                <div class="prompt-actions">
+                                    <button class="danger-button" disabled="@Service.IsBusy" @onclick="Service.ChallengeAction">CHALLENGE CLAIM</button>
+                                    <button class="primary-button" disabled="@Service.IsBusy" @onclick="Service.PassActionChallenge">ALLOW ACTION <span>→</span></button>
+                                </div>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.BlockDecision && game.AwaitingBlockDecision.Contains(0))
+                        {
+                            var action = game.PendingAction!;
+                            <div class="reaction-prompt">
+                                <div class="eyebrow warning">COUNTERACTION WINDOW // YOUR RESPONSE</div>
+                                <h2>Block <em>@theme.Action(action.Type)</em>?</h2>
+                                <p>@game.GetPlayer(action.ActorId).Name's action targets @(action.TargetId == 0 ? "you" : "the network"). You may claim a counteracting allegiance—even if it is a bluff.</p>
+                                <div class="prompt-actions">
+                                    @foreach (var role in ActionRules.BlockingRoles(action.Type))
+                                    {
+                                        <button class="secondary-button" disabled="@Service.IsBusy" @onclick="() => Service.DeclareBlock(role)">CLAIM @theme.Role(role)</button>
+                                    }
+                                    <button class="primary-button" disabled="@Service.IsBusy" @onclick="Service.PassBlockDecision">ALLOW <span>→</span></button>
+                                </div>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.BlockChallenge && game.AwaitingBlockChallenge.Contains(0))
+                        {
+                            var block = game.PendingBlock!;
+                            <div class="reaction-prompt">
+                                <div class="eyebrow warning">COUNTERCLAIM // YOUR RESPONSE</div>
+                                <h2>@game.GetPlayer(block.BlockerId).Name claims <em>@theme.Role(block.ClaimedRole)</em></h2>
+                                <p>Their counteraction stops @theme.Action(game.PendingAction!.Type). Challenge the claim, or accept the block and end the action.</p>
+                                <div class="prompt-actions">
+                                    <button class="danger-button" disabled="@Service.IsBusy" @onclick="Service.ChallengeBlock">CHALLENGE BLOCK</button>
+                                    <button class="primary-button" disabled="@Service.IsBusy" @onclick="Service.PassBlockChallenge">ACCEPT BLOCK <span>→</span></button>
+                                </div>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.LossSelection && game.PendingLoss?.PlayerId == 0)
+                        {
+                            <div class="reaction-prompt">
+                                <div class="eyebrow danger">CONNECTION SEVERED</div>
+                                <h2>Choose an allegiance to lose</h2>
+                                <p>The lost card is revealed permanently. Your remaining card stays hidden.</p>
+                                <div class="card-choice-grid">
+                                    @foreach (var card in human.HiddenCards)
+                                    {
+                                        <button class="choice-card" disabled="@Service.IsBusy" @onclick="() => Service.ChooseLoss(card.Id)">
+                                            <span>LOSE LINK</span><strong>@theme.Role(card.Role)</strong><small>@theme.Ability(card.Role)</small>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else if (game.Phase == GamePhase.ExchangeSelection && game.PendingAction?.ActorId == 0)
+                        {
+                            <div class="reaction-prompt exchange-prompt">
+                                <div class="eyebrow">RECOMPILE // KEEP @human.Influence</div>
+                                <h2>Choose your hidden hand</h2>
+                                <p>Selected cards stay with you. All others return to the deck.</p>
+                                <div class="card-choice-grid">
+                                    @foreach (var card in game.ExchangeOptions)
+                                    {
+                                        <button class="choice-card @(selectedExchange.Contains(card.Id) ? "selected" : "")" @onclick="() => ToggleExchange(card.Id)">
+                                            <span>@(selectedExchange.Contains(card.Id) ? "KEEPING" : "RETURN")</span><strong>@theme.Role(card.Role)</strong><small>@theme.Ability(card.Role)</small>
+                                        </button>
+                                    }
+                                </div>
+                                <button class="primary-button" disabled="@(selectedExchange.Count != human.Influence || Service.IsBusy)" @onclick="ConfirmExchange">
+                                    CONFIRM HAND <span>@selectedExchange.Count/@human.Influence</span>
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="waiting-state compact-waiting">
+                                <div class="signal-loader"><span></span><span></span><span></span></div>
+                                <div class="eyebrow">RESOLVING NETWORK RESPONSES</div>
+                                <h2>Claims are being tested…</h2>
+                            </div>
+                        }
+                    </section>
+
+                    <OperativePanel Player="human" Theme="theme" IsHuman="true" IsCurrent="game.CurrentPlayerId == 0 && game.Phase != GamePhase.GameOver" />
+                </section>
+
+                <aside class="intel-panel">
+                    <div class="intel-heading"><span class="panel-label">SIGNAL LOG</span><span class="live-dot"></span></div>
+                    <div class="event-feed">
+                        @foreach (var item in game.Events.Where(item => item.Kind != GameEventKind.TurnStarted).TakeLast(18).Reverse())
+                        {
+                            <div class="event-item event-@item.Kind.ToString().ToLowerInvariant()">
+                                <span class="event-sequence">@item.Sequence.ToString("00")</span>
+                                <p>@ThemeText.Event(game, theme, item)</p>
+                            </div>
+                        }
+                    </div>
+                    <div class="intel-tip">
+                        <span>FIELD NOTE</span>
+                        <p>You do not need to hold a role to claim it. But a failed bluff costs an allegiance.</p>
+                    </div>
+                </aside>
+            </div>
+        </main>
+    }
+
+    @if (showRules)
+    {
+        <div class="modal-backdrop" role="presentation" @onclick="() => showRules = false">
+            <section class="modal rules-modal" role="dialog" aria-modal="true" aria-label="How to play" @onclick:stopPropagation>
+                <button class="modal-close" @onclick="() => showRules = false" aria-label="Close rules">×</button>
+                <div class="eyebrow">FIELD MANUAL // @theme.Name</div>
+                <h2>Survive by any claim necessary.</h2>
+                <p class="modal-intro">Each player begins with two hidden @theme.InfluencePlural and 2 @theme.CurrencyName. Take actions, bluff roles, and challenge rivals. Lose both @theme.InfluencePlural and you are out.</p>
+                <div class="rules-columns">
+                    <div>
+                        <h3>ACTIONS</h3>
+                        @foreach (var action in Enum.GetValues<ActionType>())
+                        {
+                            <div class="rule-row"><strong>@theme.Action(action) <span>@(ActionRules.Cost(action) > 0 ? $"{ActionRules.Cost(action)}{theme.CurrencySymbol}" : "")</span></strong><p>@ThemeText.Description(theme, action)</p></div>
+                        }
+                    </div>
+                    <div>
+                        <h3>THE SOCIAL CONTRACT</h3>
+                        <div class="rule-row"><strong>CLAIM ANY ROLE</strong><p>Role actions work even when you do not hold the card—if nobody challenges you.</p></div>
+                        <div class="rule-row"><strong>CHALLENGE</strong><p>A challenged player proves the role by revealing it, replacing it, and making the challenger lose influence. Without it, the claimant loses influence and the action fails.</p></div>
+                        <div class="rule-row"><strong>COUNTERACT</strong><p>@theme.Role(RoleType.Regent) blocks @theme.Action(ActionType.ForeignAid); @theme.Role(RoleType.Thief) and @theme.Role(RoleType.Diplomat) block @theme.Action(ActionType.Steal); @theme.Role(RoleType.Guardian) blocks @theme.Action(ActionType.Assassinate). Blocks can also be challenged.</p></div>
+                        <div class="rule-row"><strong>NO WAY BACK</strong><p>At 10+ @theme.CurrencyName, you must use @theme.Action(ActionType.Overthrow). The last player with hidden influence wins.</p></div>
+                    </div>
+                </div>
+                <button class="primary-button" @onclick="() => showRules = false">CHANNEL UNDERSTOOD <span>✓</span></button>
+            </section>
+        </div>
+    }
+
+    @if (pendingTargetAction is ActionType targetAction && Service.Game is not null)
+    {
+        <div class="modal-backdrop" role="presentation" @onclick="() => pendingTargetAction = null">
+            <section class="modal target-modal" role="dialog" aria-modal="true" aria-label="Choose target" @onclick:stopPropagation>
+                <button class="modal-close" @onclick="() => pendingTargetAction = null" aria-label="Cancel">×</button>
+                <div class="eyebrow">TARGET REQUIRED // @theme.Action(targetAction)</div>
+                <h2>Choose a rival signal.</h2>
+                <p>@ThemeText.Description(theme, targetAction)</p>
+                <div class="target-list">
+                    @foreach (var target in Service.Game.Players.Where(player => !player.IsHuman && !player.IsEliminated))
+                    {
+                        <button disabled="@(!Service.Game.CanDeclareAction(targetAction, target.Id) || Service.IsBusy)" @onclick="() => ChooseTarget(target.Id)">
+                            <span class="avatar">@target.Name.Substring(0, Math.Min(2, target.Name.Length))</span>
+                            <span><strong>@target.Name</strong><small>@target.Influence hidden · @ThemeText.Credits(theme, target.Credits)</small></span>
+                            <span>TARGET →</span>
+                        </button>
+                    }
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private GameTheme theme = ThemeCatalog.NullVector;
+    private string playerName = "YOU";
+    private int playerCount = 4;
+    private bool showRules;
+    private ActionType? pendingTargetAction;
+    private readonly HashSet<Guid> selectedExchange = new();
+
+    private string ThemeStyle => $"--accent:{theme.Accent};--accent-secondary:{theme.AccentSecondary};--theme-background:{theme.Background};";
+
+    protected override void OnInitialized() => Service.Changed += OnServiceChanged;
+
+    private void OnServiceChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task StartGame()
+    {
+        if (string.IsNullOrWhiteSpace(playerName)) playerName = "YOU";
+        pendingTargetAction = null;
+        selectedExchange.Clear();
+        await Service.StartGameAsync(playerName, playerCount, theme);
+    }
+
+    private void ChangeTheme(ChangeEventArgs args)
+    {
+        theme = ThemeCatalog.Get(args.Value?.ToString());
+        Service.ApplyTheme(theme);
+    }
+
+    private void ResetGame()
+    {
+        pendingTargetAction = null;
+        selectedExchange.Clear();
+        Service.Reset();
+    }
+
+    private bool CanUse(ActionType action)
+    {
+        if (Service.Game is not { } game || game.Phase != GamePhase.ActionSelection || !game.CurrentPlayer.IsHuman) return false;
+        return ActionRules.RequiresTarget(action)
+            ? game.Players.Any(player => !player.IsHuman && !player.IsEliminated && game.CanDeclareAction(action, player.Id))
+            : game.CanDeclareAction(action);
+    }
+
+    private async Task SelectAction(ActionType action)
+    {
+        if (ActionRules.RequiresTarget(action))
+        {
+            pendingTargetAction = action;
+            return;
+        }
+
+        selectedExchange.Clear();
+        await Service.DeclareAction(action);
+    }
+
+    private async Task ChooseTarget(int targetId)
+    {
+        if (pendingTargetAction is not ActionType action) return;
+        pendingTargetAction = null;
+        await Service.DeclareAction(action, targetId);
+    }
+
+    private void ToggleExchange(Guid cardId)
+    {
+        if (Service.Game is not { } game) return;
+        var keepCount = game.GetPlayer(0).Influence;
+        if (!selectedExchange.Remove(cardId) && selectedExchange.Count < keepCount)
+            selectedExchange.Add(cardId);
+    }
+
+    private Task ConfirmExchange() => Service.ChooseExchange(selectedExchange.ToList());
+
+    private static string PhaseLabel(GameSession game) => game.Phase switch
+    {
+        GamePhase.ActionSelection => "ACTION PHASE",
+        GamePhase.ActionChallenge => "CHALLENGE WINDOW",
+        GamePhase.BlockDecision => "COUNTERACTION",
+        GamePhase.BlockChallenge => "COUNTERCLAIM",
+        GamePhase.LossSelection => "INFLUENCE LOST",
+        GamePhase.ExchangeSelection => "RECOMPILE",
+        GamePhase.GameOver => "CHANNEL CLOSED",
+        _ => "LIVE"
+    };
+
+
+    public void Dispose() => Service.Changed -= OnServiceChanged;
+}

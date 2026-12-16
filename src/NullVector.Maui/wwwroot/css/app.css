@@ -1,0 +1,34 @@
+html, body { background: #07110f; }
+
+.boot-screen {
+    display: grid;
+    place-content: center;
+    min-height: 100vh;
+    color: #8bffd9;
+    text-align: center;
+    background: radial-gradient(circle at center, #10241e, #07110f 65%);
+    font-family: monospace;
+}
+
+.boot-mark { font-size: 30px; letter-spacing: -.12em; }
+.boot-screen p { margin-top: 18px; color: #6f8d82; font-size: 9px; letter-spacing: .18em; }
+.boot-line { width: 160px; height: 1px; margin: 25px auto 0; overflow: hidden; background: #19352c; }
+.boot-line span { display: block; width: 45%; height: 100%; background: #8bffd9; animation: boot-scan 1.2s ease-in-out infinite; }
+
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 12px 20px;
+    color: #ffd0d0;
+    background: #401d24;
+    font: 12px monospace;
+    text-align: center;
+}
+#blazor-error-ui a { color: #8bffd9; margin-left: 12px; }
+#blazor-error-ui .dismiss { position: absolute; right: 15px; cursor: pointer; }
+
+@keyframes boot-scan { from { transform: translateX(-110%); } to { transform: translateX(330%); } }

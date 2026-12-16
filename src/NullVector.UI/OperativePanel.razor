@@ -1,0 +1,51 @@
+<article class="operative @(IsCurrent ? "is-current" : "") @(Player.IsEliminated ? "is-out" : "") @(IsHuman ? "is-human" : "")">
+    <header class="operative-header">
+        <div class="identity">
+            <span class="avatar">@Initials</span>
+            <div>
+                <div class="operative-name">@Player.Name</div>
+                <div class="operative-state">@StatusText</div>
+            </div>
+        </div>
+        <div class="wallet" title="@Theme.CurrencyName">
+            <span class="wallet-symbol">@Theme.CurrencySymbol</span>
+            <strong>@Player.Credits</strong>
+        </div>
+    </header>
+
+    <div class="hand @(IsHuman ? "hand-large" : "")">
+        @foreach (var card in Player.Cards)
+        {
+            var concealed = !IsHuman && !card.IsRevealed;
+            <div class="influence-card @(concealed ? "concealed" : "") @(card.IsRevealed ? "revealed" : "")">
+                @if (concealed)
+                {
+                    <div class="card-back-mark">@Theme.Sigil</div>
+                    <span class="card-back-label">ENCRYPTED</span>
+                }
+                else
+                {
+                    <span class="card-index">@(card.IsRevealed ? "LOST" : "LINK")</span>
+                    <strong>@Theme.Role(card.Role)</strong>
+                    <span class="card-ability">@Theme.Ability(card.Role)</span>
+                    <span class="card-corner">@Theme.CurrencySymbol</span>
+                }
+            </div>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public PlayerState Player { get; set; } = null!;
+    [Parameter, EditorRequired] public GameTheme Theme { get; set; } = null!;
+    [Parameter] public bool IsCurrent { get; set; }
+    [Parameter] public bool IsHuman { get; set; }
+
+    private string Initials => Player.Name.Length <= 2
+        ? Player.Name.ToUpperInvariant()
+        : string.Concat(Player.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(part => char.ToUpperInvariant(part[0])));
+
+    private string StatusText => Player.IsEliminated
+        ? "SIGNAL LOST"
+        : IsCurrent ? "CHANNEL ACTIVE" : $"{Player.Influence} {(Player.Influence == 1 ? Theme.InfluenceName : Theme.InfluencePlural).ToUpperInvariant()}";
+}
